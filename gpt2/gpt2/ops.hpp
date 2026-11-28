@@ -122,14 +122,14 @@ Tensor embed_lookup(Tensor &table, int token_id) {
   return result;
 }
 
-Tensor add(Tensor &a, Tensor &b) {
+inline Tensor add(const Tensor &a, const Tensor &b) {
   if (a.shape != b.shape) {
-    throw ::std::invalid_argument(
+    throw std::invalid_argument(
         "Shapes Mismatched, Must Match for elements addition");
-    Tensor result(a.shape);
-    for (size_t i = 0; i < a.data.size(); i++) {
-      result.data[i] = a.data[i] + b.data[i];
-    }
-    return result;
   }
+  Tensor result(a.shape);
+  for (size_t i = 0; i < a.data.size(); i++) {
+    result.data[i] = a.data[i] + b.data[i];
+  }
+  return result;
 }
