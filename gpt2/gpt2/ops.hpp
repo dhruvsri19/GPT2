@@ -1,31 +1,47 @@
 #pragma once
 #include "tensor.hpp"
 #include <cmath>
-#include <iostream>
 #include <random>
 #include <stdexcept>
 
-Tensor matmul(Tensor &a, Tensor &b) {
-  if (a.shape.size() < 2 || b.shape.size() < 2) {
-    throw std::invalid_argument("matmul expects at least 2D tensors");
-  }
-  if (a.shape[1] != b.shape[0]) {
-    throw std::invalid_argument("Shapes Are Mismatched");
+inline Tensor matmul(const Tensor &a, const Tensor &b) {
+  if (a.shape.size() != 2 || b.shape.size() != 2 ||
+      a.shape[1] != b.shape[0]) {
+    throw std::invalid_argument("matmul expects compatible matrices");
   }
   Tensor result({a.shape[0], b.shape[1]});
-  for (int i = 0; i < a.shape[0]; i++) {
-    for (int j = 0; j < b.shape[1]; j++) {
-      float sum = 0.0f;
-      for (int k = 0; k < a.shape[1]; k++) {
-        sum += a.get(i, k) * b.get(k, j);
+  const size_t inner = a.shape[1];
+  const size_t columns = b.shape[1];
+
+  // The inner loop walks contiguous rows to reuse each value from A.
+  for (size_t i = 0; i < static_cast<size_t>(a.shape[0]); ++i) {
+    for (size_t k = 0; k < inner; ++k) {
+      const float value = a.data[i * inner + k];
+      for (size_t j = 0; j < columns; ++j) {
+        result.data[i * columns + j] += value * b.data[k * columns + j];
       }
-      result.set(i, j, sum);
     }
   }
   return result;
 }
 
-Tensor softmax(Tensor &a) {
+inline Tensor linear(const Tensor &input, const Tensor &weight,
+                     const Tensor &bias) {
+  if (weight.shape.size() != 2 ||
+      bias.shape != std::vector<int>{1, weight.shape[1]}) {
+    throw std::invalid_argument("Linear bias must match the output width");
+  }
+  Tensor result = matmul(input, weight);
+  for (size_t i = 0; i < result.data.size(); ++i) {
+    result.data[i] += bias.data[i % bias.data.size()];
+  }
+  return result;
+}
+
+inline Tensor softmax(const Tensor &a) {
+  if (a.shape.size() != 2 || a.shape[1] == 0) {
+    throw std::invalid_argument("softmax expects nonempty matrix rows");
+  }
   Tensor res(a.shape);
   for (int i = 0; i < a.shape[0]; i++) {
     float max_ele = a.get(i, 0);
@@ -44,7 +60,13 @@ Tensor softmax(Tensor &a) {
   return res;
 }
 
-Tensor layernorm(Tensor &t, Tensor &gamma, Tensor &beta) {
+inline Tensor layernorm(const Tensor &t, const Tensor &gamma,
+                        const Tensor &beta) {
+  if (t.shape.size() != 2 || t.shape[1] == 0 ||
+      gamma.shape != std::vector<int>{1, t.shape[1]} ||
+      beta.shape != gamma.shape) {
+    throw std::invalid_argument("LayerNorm parameters must match the input width");
+  }
   Tensor result = Tensor(t.shape);
   for (int i = 0; i < t.shape[0]; i++) {
     float mu = 0;
@@ -71,21 +93,21 @@ Tensor layernorm(Tensor &t, Tensor &gamma, Tensor &beta) {
   return result;
 }
 
-Tensor gelu(Tensor &a) {
+inline Tensor gelu(const Tensor &a) {
   Tensor result = Tensor(a.shape);
-  for (int i = 0; i < a.shape[0]; i++) {
-    for (int j = 0; j < a.shape[1]; j++) {
-      float x = a.get(i, j);
-      result.set(i, j,
-                 0.5 * x *
-                     (1 + std::tanh(std::sqrt(2.0 / M_PI) *
-                                    (x + 0.044715 * std::pow(x, 3)))));
-    }
+  constexpr float sqrt_two_over_pi = 0.7978845608028654f;
+  for (size_t i = 0; i < a.data.size(); ++i) {
+    const float x = a.data[i];
+    result.data[i] = 0.5f * x * (1.0f + std::tanh(
+        sqrt_two_over_pi * (x + 0.044715f * x * x * x)));
   }
   return result;
 }
 
-Tensor transpose(Tensor &a) {
+inline Tensor transpose(const Tensor &a) {
+  if (a.shape.size() != 2) {
+    throw std::invalid_argument("transpose expects a matrix");
+  }
   Tensor result({a.shape[1], a.shape[0]});
   for (int i = 0; i < a.shape[0]; i++) {
     for (int j = 0; j < a.shape[1]; j++) {
@@ -95,18 +117,14 @@ Tensor transpose(Tensor &a) {
   return result;
 }
 
-void reshape(Tensor &a, std::vector<int> new_shape) {
-  int new_total = 1;
-  for (int i = 0; i < new_shape.size(); i++) {
-    new_total *= new_shape[i];
+inline void reshape(Tensor &a, std::vector<int> new_shape) {
+  if (Tensor::element_count(new_shape) != a.data.size()) {
+    throw std::invalid_argument("Reshape must preserve the element count");
   }
-  if (new_total != a.data.size()) {
-    throw std::invalid_argument("Reshape Failed");
-  }
-  a.shape = new_shape;
+  a.shape = std::move(new_shape);
 }
 
-void init_random(Tensor &a) {
+inline void init_random(Tensor &a) {
   std::mt19937 gen(42);
   std::normal_distribution<float> dist(0.0f, 0.02f);
   for (size_t i = 0; i < a.data.size(); i++) {
@@ -114,7 +132,10 @@ void init_random(Tensor &a) {
   }
 }
 
-Tensor embed_lookup(Tensor &table, int token_id) {
+inline Tensor embed_lookup(const Tensor &table, int token_id) {
+  if (table.shape.size() != 2 || table.shape[1] == 0) {
+    throw std::invalid_argument("Embedding lookup expects a matrix with rows");
+  }
   Tensor result({1, table.shape[1]});
   for (int i = 0; i < result.shape[1]; i++) {
     result.set(0, i, table.get(token_id, i));
