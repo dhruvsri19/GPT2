@@ -133,3 +133,22 @@ inline Tensor add(const Tensor &a, const Tensor &b) {
   }
   return result;
 }
+
+inline Tensor sequence_embeddings(const Tensor &tokens, const Tensor &positions,
+                                  const std::vector<int> &ids) {
+  if (tokens.shape.size() != 2 || positions.shape.size() != 2 ||
+      tokens.shape[1] != positions.shape[1] || tokens.shape[1] == 0) {
+    throw std::invalid_argument("Embedding tables must have the same width");
+  }
+  if (ids.size() > static_cast<size_t>(positions.shape[0])) {
+    throw std::invalid_argument("Input exceeds the position table");
+  }
+
+  Tensor result({static_cast<int>(ids.size()), tokens.shape[1]});
+  for (int i = 0; i < result.shape[0]; ++i) {
+    for (int j = 0; j < result.shape[1]; ++j) {
+      result.set(i, j, tokens.get(ids[i], j) + positions.get(i, j));
+    }
+  }
+  return result;
+}
