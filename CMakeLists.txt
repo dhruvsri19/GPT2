@@ -17,7 +17,7 @@ add_executable(test_attention tests/test_attention.cpp)
 target_link_libraries(test_attention PRIVATE gpt2)
 add_test(NAME attention COMMAND test_attention)
 
-target_sources(gpt2 PRIVATE src/transformer_block.cpp src/gpt2_model.cpp)
+target_sources(gpt2 PRIVATE src/transformer_block.cpp src/gpt2_model.cpp src/checkpoint.cpp)
 add_executable(test_forward_pass tests/test_forward_pass.cpp)
 target_link_libraries(test_forward_pass PRIVATE gpt2)
 add_test(NAME forward_pass COMMAND test_forward_pass)

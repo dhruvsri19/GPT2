@@ -5,9 +5,8 @@
 #include <limits>
 
 namespace gpt2 {
-namespace {
 
-Config validate(Config config) {
+Config Model::validate(Config config) {
   if (config.vocabulary <= 0 || config.context <= 0 || config.width <= 0 ||
       config.width > std::numeric_limits<int>::max() / 4 ||
       config.heads <= 0 || config.width % config.heads != 0 ||
@@ -17,8 +16,6 @@ Config validate(Config config) {
   }
   return config;
 }
-
-} // namespace
 
 Model::Model(Config config)
     : config_(validate(config)),

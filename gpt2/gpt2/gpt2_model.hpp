@@ -18,6 +18,7 @@ struct Config {
 class Model {
 public:
   explicit Model(Config config);
+  static Model load(const std::string &path);
 
   const Config &config() const { return config_; }
   Tensor logits(const std::vector<int> &ids) const;
@@ -31,6 +32,7 @@ private:
   std::vector<TransformerBlock> blocks_;
   LayerNorm final_norm_;
 
+  static Config validate(Config config);
   Tensor hidden(const std::vector<int> &ids) const;
   Tensor project(const Tensor &hidden, int first_row) const;
 };
