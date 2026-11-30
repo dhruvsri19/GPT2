@@ -5,6 +5,14 @@ set(CMAKE_CXX_STANDARD 17)
 
 include_directories(gpt2)
 
+option(GPT2_USE_ACCELERATE "Use Apple Accelerate for matrix products" ${APPLE})
+if(GPT2_USE_ACCELERATE)
+  if(NOT APPLE)
+    message(FATAL_ERROR "GPT2_USE_ACCELERATE requires macOS")
+  endif()
+  find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
+endif()
+
 add_executable(main src/main.cpp)
 
 enable_testing()
@@ -13,6 +21,12 @@ add_test(NAME ops COMMAND test_ops)
 
 add_library(gpt2 STATIC src/attention.cpp)
 target_include_directories(gpt2 PUBLIC gpt2)
+if(GPT2_USE_ACCELERATE)
+  target_compile_definitions(gpt2 PUBLIC GPT2_USE_ACCELERATE ACCELERATE_NEW_LAPACK)
+  target_link_libraries(gpt2 PUBLIC ${ACCELERATE_FRAMEWORK})
+endif()
+target_link_libraries(main PRIVATE gpt2)
+target_link_libraries(test_ops PRIVATE gpt2)
 add_executable(test_attention tests/test_attention.cpp)
 target_link_libraries(test_attention PRIVATE gpt2)
 add_test(NAME attention COMMAND test_attention)

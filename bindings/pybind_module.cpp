@@ -11,6 +11,14 @@ namespace py = pybind11;
 PYBIND11_MODULE(gpt2_cpp, module) {
   module.doc() = "CPU inference for pretrained GPT-2 using the C++ engine";
 
+  py::class_<gpt2::GenerationOptions>(module, "GenerationOptions")
+      .def(py::init<>())
+      .def_readwrite("temperature", &gpt2::GenerationOptions::temperature)
+      .def_readwrite("top_k", &gpt2::GenerationOptions::top_k)
+      .def_readwrite("top_p", &gpt2::GenerationOptions::top_p)
+      .def_readwrite("seed", &gpt2::GenerationOptions::seed)
+      .def_readwrite("use_cache", &gpt2::GenerationOptions::use_cache);
+
   py::class_<gpt2::Config>(module, "Config")
       .def_readonly("vocabulary", &gpt2::Config::vocabulary)
       .def_readonly("context", &gpt2::Config::context)
@@ -47,7 +55,8 @@ PYBIND11_MODULE(gpt2_cpp, module) {
       .def("next_token", &gpt2::Model::next_token, py::arg("ids"),
            py::call_guard<py::gil_scoped_release>())
       .def("generate", &gpt2::Model::generate, py::arg("prompt"),
-           py::arg("max_new"), py::call_guard<py::gil_scoped_release>())
+           py::arg("max_new"), py::arg("options") = gpt2::GenerationOptions{},
+           py::call_guard<py::gil_scoped_release>())
       .def("logits",
            [](const gpt2::Model &model, const std::vector<int> &ids) {
              const Tensor logits = [&] {

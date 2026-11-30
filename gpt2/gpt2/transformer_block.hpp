@@ -22,7 +22,8 @@ struct TransformerBlock {
   Tensor contract_bias;
 
   explicit TransformerBlock(int width);
-  Tensor forward(const Tensor &input, int heads) const;
+  Tensor forward(const Tensor &input, int heads,
+                 AttentionCache *cache = nullptr) const;
 };
 
 } // namespace gpt2

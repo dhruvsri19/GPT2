@@ -2,9 +2,12 @@
 
 Run OpenAI's pretrained GPT-2 small checkpoint on the CPU with a C++17 engine.
 The engine implements its own tensor operations, byte-pair tokenizer,
-attention, transformer blocks, and greedy decoding. The native executable uses
-the C++ standard library. A Python converter prepares the model files, and
-optional Python bindings expose the same engine for experiments.
+attention, transformer blocks, a key/value cache, and token sampling. The
+native engine uses standard C++ and enables Apple Accelerate on macOS.
+A Python converter prepares the model files, and optional Python bindings
+expose the same engine for experiments.
+
+[![Offline C++ tests](https://github.com/dhruvsri19/GPT2/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvsri19/GPT2/actions/workflows/ci.yml)
 
 ## Build and run
 
@@ -38,6 +41,41 @@ Greedy decoding picks the highest logit for each step. Generation ends at the
 requested limit, the end-of-text token, or the model's context limit. The
 original tensor and toy tokenizer demo is available as `./build/main`.
 
+### Sample generation and throughput
+
+```sh
+./build/gpt2_generate weights "The old lighthouse keeper opened the door and" 24 \
+  --temperature 0.8 --top-k 40 --top-p 0.95 --seed 42 --timing
+```
+
+```text
+The old lighthouse keeper opened the door and came out to see his wife, who was standing in the doorway, sitting by herself.
+
+"What are you
+24 new tokens in 0.19 s (123.63 tokens/s)
+```
+
+GPT-2 small on an Apple M4 MacBook Air, CMake Release build. Median of
+three runs per configuration with the same prompt, seed, and 24 generated
+tokens. Timing starts after checkpoint loading and tokenization, includes
+prompt prefill and decoding, and ends before text is printed.
+
+| Matrix operations | Generation path | Tokens/s |
+| --- | --- | ---: |
+| Apple Accelerate | Key/value cache | 123.63 |
+| Apple Accelerate | Full prefix per step | 49.79 |
+| Portable C++ | Key/value cache | 41.98 |
+
+Use `--no-kv-cache` to reproduce the full-prefix run. Configure with
+`-DGPT2_USE_ACCELERATE=OFF` to use the portable C++ kernels. The native CLI
+prints timing to stderr when `--timing` is set.
+
+Temperature defaults to `0` for greedy decoding. Positive temperatures
+enable sampling. Top-k keeps the highest-scoring K tokens, then top-p keeps
+the smallest ranked prefix that reaches the requested probability mass.
+A top-k of `0` or a top-p of `1` disables that filter. A seed reproduces
+sampling on the same build.
+
 ### Run from Python
 
 ```sh
@@ -66,7 +104,7 @@ each row continues to represent one position in the prompt.
 | Attend | Score earlier keys per head, then average their value vectors | [Attention](src/attention.cpp) |
 | Transform | Normalize, apply each sublayer, and add its residual | [Transformer block](src/transformer_block.cpp) |
 | Score vocabulary | Normalize again and dot each hidden row with the token embeddings | [Model](src/gpt2_model.cpp) |
-| Generate | Pick the maximum logit in the last row and append its ID | [Model](src/gpt2_model.cpp), [CLI](src/generate.cpp) |
+| Generate | Select from the last row, then decode the new token using cached K and V | [Model](src/gpt2_model.cpp), [CLI](src/generate.cpp) |
 
 ### 1. Tensor arithmetic and embeddings
 
@@ -110,8 +148,14 @@ After the last block, another LayerNorm produces the rows used for scoring.
 GPT-2 ties its output weights to its token embedding table. The dot product
 of a hidden row with embedding row `j` gives the logit for token `j`.
 The last input position predicts the next token. Taking the argmax of its
-logits gives the same choice as taking the argmax after softmax. The new
-token joins the prefix, and the engine runs the stack again.
+logits gives the same choice as taking the argmax after softmax. Sampling
+applies temperature and optional top-k and top-p filters before drawing
+a token.
+
+Generation runs the full prompt once to fill each layer’s key/value cache.
+Each subsequent step projects just the new token at its absolute position
+and appends its K and V vectors. Its query still scores the complete
+visible prefix. The cache is private to one generation call.
 
 ### 4. Byte-level BPE
 
@@ -153,11 +197,16 @@ the final row, which is sufficient for greedy generation.
 
 ### 7. Reference verification
 
-The offline tests cover the attention mask and scale, residual order,
-embedding lookup, tokenizer boundaries, and conversion of a small synthetic
-checkpoint. The pretrained comparison checks tokenizer IDs and byte round
-trips, compares every logit for three prompts, and checks a five-token greedy
-continuation against Hugging Face GPT-2.
+GitHub Actions runs the offline CTest suite on every push and pull request
+on Linux and macOS. It uses a small synthetic checkpoint to cover conversion,
+attention, generation, and sampling.
+
+The manual pretrained comparison checks exact token IDs and byte round trips
+on 72 cases, including emoji sequences, whitespace, contractions, and
+multiple writing systems. It compares every logit on nine prompts and
+checks cached and uncached five-token continuations on four prompts against
+Hugging Face GPT-2. The largest absolute logit difference on the Apple M4
+Release run was 0.000362.
 
 ```sh
 python -m pip install 'transformers>=4.50,<5' torch
@@ -173,10 +222,12 @@ answers.
 
 ## Scope and references
 
-The engine runs float32 CPU inference. It recomputes the current prefix for
-each new token, so longer prompts and continuations cost more than they would
-with a key/value cache. The release build is the intended way to run the
-pretrained checkpoint.
+The engine runs float32 CPU inference. The portable matrix product reuses
+blocks of weights across multiple input rows. On macOS, Accelerate uses
+matrix-matrix products for prefill and matrix-vector products for single-token
+decoding. Attention still scans the visible prefix for each new query. At the
+1,024-token context limit, GPT-2 small holds 72 MiB of float32 keys and values
+across its 12 layers, plus any spare buffer capacity.
 
 The model and text pipeline follow OpenAI's [GPT-2 reference implementation](https://github.com/openai/gpt-2/tree/master/src).
 The parity script uses the [Hugging Face GPT-2 implementation](https://huggingface.co/docs/transformers/model_doc/gpt2)

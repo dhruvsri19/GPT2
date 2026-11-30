@@ -19,6 +19,18 @@ int main() {
       1e-6f) {
     return 1;
   }
+  // The second call sees the first row as cached history.
+  gpt2::AttentionCache cache;
+  Tensor first({1, 6});
+  first.data.assign(qkv.data.begin(), qkv.data.begin() + 6);
+  Tensor second({1, 6});
+  second.data.assign(qkv.data.begin() + 6, qkv.data.end());
+  if (gpt2::causal_attention(first, 1, &cache).get(0, 0) != scaled.get(0, 0) ||
+      gpt2::causal_attention(second, 1, &cache).get(0, 0) != scaled.get(1, 0) ||
+      cache.keys.size() != 4 || cache.values.size() != 4) {
+    return 1;
+  }
+
   try {
     gpt2::Attention invalid(std::numeric_limits<int>::max());
   } catch (const std::invalid_argument &) {

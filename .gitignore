@@ -29,6 +29,13 @@ env/
 .poetry/
 pip-wheel-metadata/
 
+# Local tooling and demo binaries
+/.cache/clangd/index/
+/compile_commands.json
+/.clangd
+/.aiexclude
+/main_test
+
 # IDE configurations
 .vscode/
 .idea/
@@ -36,6 +43,5 @@ pip-wheel-metadata/
 *.swo
 .DS_Store
 
-# GPT-2 weights (ignore all files in weights directory except .gitkeep)
-weights/*
-!weights/.gitkeep
+# Downloaded and converted GPT-2 weights
+/weights/

@@ -29,8 +29,10 @@ TransformerBlock::TransformerBlock(int width)
       expand_weight({width, 4 * width}), expand_bias({1, 4 * width}),
       contract_weight({4 * width, width}), contract_bias({1, width}) {}
 
-Tensor TransformerBlock::forward(const Tensor &input, int heads) const {
-  const Tensor attended = attention.forward(attention_norm.forward(input), heads);
+Tensor TransformerBlock::forward(const Tensor &input, int heads,
+                                 AttentionCache *cache) const {
+  const Tensor attended =
+      attention.forward(attention_norm.forward(input), heads, cache);
   const Tensor residual = add(input, attended);
 
   const Tensor expanded = linear(mlp_norm.forward(residual), expand_weight,

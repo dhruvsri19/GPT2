@@ -27,6 +27,35 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  gpt2::GenerationOptions options;
+  options.use_cache = false;
+  if (model.generate({'a'}, 2, options) != model.generate({'a'}, 2)) {
+    return 1;
+  }
+
+  options.temperature = 0.7;
+  options.top_k = 1;
+  options.seed = 42;
+  if (model.generate({'a'}, 2, options) != std::vector<int>{258, 258}) {
+    return 1;
+  }
+  options.use_cache = true;
+  options.top_k = 0;
+  options.top_p = 0.001;
+  if (model.generate({'a'}, 2, options) != std::vector<int>{258, 258}) {
+    return 1;
+  }
+  options.top_p = 0.9;
+  if (model.generate({'a'}, 3, options) != model.generate({'a'}, 3, options)) {
+    return 1;
+  }
+  options.temperature = 0.0;
+  try {
+    model.generate({'a'}, 1, options);
+    return 1;
+  } catch (const std::invalid_argument &) {
+  }
+
   const auto truncated = assets / "truncated.bin";
   {
     std::ifstream original(weights, std::ios::binary);

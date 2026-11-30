@@ -1,8 +1,13 @@
 #pragma once
 #include "tensor.hpp"
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <stdexcept>
+
+#ifdef GPT2_USE_ACCELERATE
+#include <Accelerate/Accelerate.h>
+#endif
 
 inline Tensor matmul(const Tensor &a, const Tensor &b) {
   if (a.shape.size() != 2 || b.shape.size() != 2 ||
@@ -11,17 +16,42 @@ inline Tensor matmul(const Tensor &a, const Tensor &b) {
   }
   Tensor result({a.shape[0], b.shape[1]});
   const size_t inner = a.shape[1];
-  const size_t columns = b.shape[1];
+  if (result.data.empty() || inner == 0) {
+    return result;
+  }
 
-  // The inner loop walks contiguous rows to reuse each value from A.
-  for (size_t i = 0; i < static_cast<size_t>(a.shape[0]); ++i) {
-    for (size_t k = 0; k < inner; ++k) {
-      const float value = a.data[i * inner + k];
-      for (size_t j = 0; j < columns; ++j) {
-        result.data[i * columns + j] += value * b.data[k * columns + j];
+#ifdef GPT2_USE_ACCELERATE
+  if (a.shape[0] == 1) {
+    cblas_sgemv(CblasRowMajor, CblasTrans, b.shape[0], b.shape[1], 1.0f,
+                b.data.data(), b.shape[1], a.data.data(), 1, 0.0f,
+                result.data.data(), 1);
+  } else {
+    cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, a.shape[0],
+                b.shape[1], a.shape[1], 1.0f, a.data.data(), a.shape[1],
+                b.data.data(), b.shape[1], 0.0f, result.data.data(),
+                b.shape[1]);
+  }
+#else
+  // Reuse a slab of B across a small group of output rows.
+  constexpr size_t row_tile = 8;
+  constexpr size_t inner_tile = 32;
+  const size_t rows = a.shape[0];
+  const size_t columns = b.shape[1];
+  for (size_t row = 0; row < rows; row += row_tile) {
+    for (size_t depth = 0; depth < inner; depth += inner_tile) {
+      for (size_t i = row; i < std::min(row + row_tile, rows); ++i) {
+        for (size_t k = depth; k < std::min(depth + inner_tile, inner); ++k) {
+          const float value = a.data[i * inner + k];
+          const float *weights = b.data.data() + k * columns;
+          float *output = result.data.data() + i * columns;
+          for (size_t j = 0; j < columns; ++j) {
+            output[j] += value * weights[j];
+          }
+        }
       }
     }
   }
+#endif
   return result;
 }
 
@@ -156,19 +186,20 @@ inline Tensor add(const Tensor &a, const Tensor &b) {
 }
 
 inline Tensor sequence_embeddings(const Tensor &tokens, const Tensor &positions,
-                                  const std::vector<int> &ids) {
+                                  const std::vector<int> &ids, int offset = 0) {
   if (tokens.shape.size() != 2 || positions.shape.size() != 2 ||
       tokens.shape[1] != positions.shape[1] || tokens.shape[1] == 0) {
     throw std::invalid_argument("Embedding tables must have the same width");
   }
-  if (ids.size() > static_cast<size_t>(positions.shape[0])) {
+  if (offset < 0 || offset > positions.shape[0] ||
+      ids.size() > static_cast<size_t>(positions.shape[0] - offset)) {
     throw std::invalid_argument("Input exceeds the position table");
   }
 
   Tensor result({static_cast<int>(ids.size()), tokens.shape[1]});
   for (int i = 0; i < result.shape[0]; ++i) {
     for (int j = 0; j < result.shape[1]; ++j) {
-      result.set(i, j, tokens.get(ids[i], j) + positions.get(i, j));
+      result.set(i, j, tokens.get(ids[i], j) + positions.get(offset + i, j));
     }
   }
   return result;
