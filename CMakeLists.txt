@@ -26,3 +26,6 @@ target_sources(gpt2 PRIVATE src/bpe_text.cpp src/tokenizer.cpp)
 add_executable(test_tokenizer tests/test_tokenizer.cpp)
 target_link_libraries(test_tokenizer PRIVATE gpt2)
 add_test(NAME tokenizer COMMAND test_tokenizer)
+
+add_executable(gpt2_generate src/generate.cpp)
+target_link_libraries(gpt2_generate PRIVATE gpt2)
