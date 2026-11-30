@@ -6,6 +6,16 @@
 #include <limits>
 
 namespace gpt2 {
+namespace {
+
+int packed_width(int width) {
+  if (width <= 0 || width > std::numeric_limits<int>::max() / 3) {
+    throw std::invalid_argument("Invalid attention width");
+  }
+  return 3 * width;
+}
+
+} // namespace
 
 Tensor causal_attention(const Tensor &qkv, int heads) {
   if (qkv.shape.size() != 2 || qkv.shape[1] % 3 != 0 || heads <= 0) {
@@ -63,7 +73,7 @@ Tensor causal_attention(const Tensor &qkv, int heads) {
 }
 
 Attention::Attention(int width)
-    : qkv_weight({width, 3 * width}), qkv_bias({1, 3 * width}),
+    : qkv_weight({width, packed_width(width)}), qkv_bias({1, qkv_weight.shape[1]}),
       output_weight({width, width}), output_bias({1, width}) {}
 
 Tensor Attention::forward(const Tensor &input, int heads) const {

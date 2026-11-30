@@ -1,6 +1,7 @@
 #include "gpt2/attention.hpp"
 
 #include <cmath>
+#include <limits>
 
 int main() {
   Tensor qkv({2, 6});
@@ -18,5 +19,10 @@ int main() {
       1e-6f) {
     return 1;
   }
-  return 0;
+  try {
+    gpt2::Attention invalid(std::numeric_limits<int>::max());
+  } catch (const std::invalid_argument &) {
+    return 0;
+  }
+  return 1;
 }

@@ -38,3 +38,20 @@ if(GPT2_BUILD_PYTHON)
   pybind11_add_module(gpt2_cpp bindings/pybind_module.cpp)
   target_link_libraries(gpt2_cpp PRIVATE gpt2)
 endif()
+
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  set(tiny_snapshot "${CMAKE_CURRENT_BINARY_DIR}/tiny_snapshot")
+  set(tiny_assets "${CMAKE_CURRENT_BINARY_DIR}/tiny_assets")
+  add_test(NAME tiny_snapshot
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_snapshot.py" "${tiny_snapshot}")
+  set_tests_properties(tiny_snapshot PROPERTIES FIXTURES_SETUP tiny_snapshot)
+  add_test(NAME convert_tiny_snapshot
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/convert_weights.py" "${tiny_snapshot}" "${tiny_assets}")
+  set_tests_properties(convert_tiny_snapshot PROPERTIES
+    FIXTURES_REQUIRED tiny_snapshot FIXTURES_SETUP tiny_assets)
+  add_executable(test_checkpoint tests/test_checkpoint.cpp)
+  target_link_libraries(test_checkpoint PRIVATE gpt2)
+  add_test(NAME checkpoint COMMAND test_checkpoint "${tiny_assets}")
+  set_tests_properties(checkpoint PROPERTIES FIXTURES_REQUIRED tiny_assets)
+endif()
