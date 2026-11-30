@@ -56,3 +56,24 @@ public:
 
   size_t vocab_size() { return token_to_int.size(); }
 };
+
+#include <memory>
+#include <string_view>
+
+namespace gpt2 {
+
+class BytePairTokenizer {
+public:
+  explicit BytePairTokenizer(const std::string &path);
+
+  std::vector<int> encode(std::string_view text) const;
+  std::string decode(const std::vector<int> &ids) const;
+  int vocabulary_size() const;
+  int end_token() const;
+
+private:
+  struct Data;
+  std::shared_ptr<const Data> data_;
+};
+
+} // namespace gpt2

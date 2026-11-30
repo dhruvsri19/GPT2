@@ -22,7 +22,7 @@ add_executable(test_forward_pass tests/test_forward_pass.cpp)
 target_link_libraries(test_forward_pass PRIVATE gpt2)
 add_test(NAME forward_pass COMMAND test_forward_pass)
 
-target_sources(gpt2 PRIVATE src/bpe_text.cpp)
+target_sources(gpt2 PRIVATE src/bpe_text.cpp src/tokenizer.cpp)
 add_executable(test_tokenizer tests/test_tokenizer.cpp)
 target_link_libraries(test_tokenizer PRIVATE gpt2)
 add_test(NAME tokenizer COMMAND test_tokenizer)
