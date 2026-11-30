@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.18)
 project(gpt2_inference_engine)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -29,3 +29,12 @@ add_test(NAME tokenizer COMMAND test_tokenizer)
 
 add_executable(gpt2_generate src/generate.cpp)
 target_link_libraries(gpt2_generate PRIVATE gpt2)
+
+option(GPT2_BUILD_PYTHON "Build the optional pybind11 inference module" OFF)
+if(GPT2_BUILD_PYTHON)
+  find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+  find_package(pybind11 CONFIG REQUIRED)
+  set_target_properties(gpt2 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  pybind11_add_module(gpt2_cpp bindings/pybind_module.cpp)
+  target_link_libraries(gpt2_cpp PRIVATE gpt2)
+endif()
